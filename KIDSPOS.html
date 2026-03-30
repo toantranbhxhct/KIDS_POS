@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>KIDS CLOTHES POS - TOANTRAN</title>
+  
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/@phosphor-icons/web"></script>
+  <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+  <style>
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 10px; }
+    body { -webkit-tap-highlight-color: transparent; font-family: 'Inter', system-ui, -apple-system, sans-serif; }
+    .glass { background: rgba(255, 255, 255, 0.8); backdrop-filter: blur(10px); }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800">
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState, useEffect, useMemo } = React;
+
+    const BRAND_NAME = "KIDS CLOTHES WHOLESALE";
+    const BRAND_PHONE = "+84 949774922";
+
+    const CURRENCIES = {
+      VND: { label: 'VND', code: 'VND', symbol: '₫', locale: 'vi-VN' },
+      USD: { label: 'USD', code: 'USD', symbol: '$', locale: 'en-US' }
+    };
+
+    function App() {
+      const [currentUser, setCurrentUser] = useState(null);
+      const [activeTab, setActiveTab] = useState('invoice');
+      const [currencyKey, setCurrencyKey] = useState('VND');
+      
+      // Khởi tạo dữ liệu từ bộ nhớ trình duyệt (LocalStorage)
+      const [invoices, setInvoices] = useState(() => {
+        const saved = localStorage.getItem('pos_invoices');
+        return saved ? JSON.parse(saved) : [];
+      });
+      
+      const [purchases, setPurchases] = useState(() => {
+        const saved = localStorage.getItem('pos_purchases');
+        return saved ? JSON.parse(saved) : [];
+      });
+
+      // Lưu dữ liệu mỗi khi có thay đổi
+      useEffect(() => {
+        localStorage.setItem('pos_invoices', JSON.stringify(invoices));
+      }, [invoices]);
+
+      useEffect(() => {
+        localStorage.setItem('pos_purchases', JSON.stringify(purchases));
+      }, [purchases]);
+
+      const formatCurrency = (amount, targetKey = currencyKey) => {
+        const config = CURRENCIES[targetKey];
+        return new Intl.NumberFormat(config.locale, { 
+          style: 'currency', 
+          currency: config.code 
+        }).format(amount);
+      };
+
+      const handlePrint = (doc, type) => {
+        const printWindow = window.open('', '_blank');
+        const html = `
+          <html>
+            <head>
+              <title>${type} - ${doc.id}</title>
+              <style>
+                body { font-family: sans-serif; padding: 40px; }
+                .header { border-bottom: 2px solid #333; padding-bottom: 20px; margin-bottom: 20px; display: flex; justify-content: space-between; }
+                table { width: 100%; border-collapse: collapse; margin: 20px 0; }
+                th, td { border: 1px solid #ddd; padding: 12px; text-align: left; }
+                th { background: #f4f4f4; }
+                .total { text-align: right; font-size: 24px; font-weight: bold; margin-top: 20px; }
+              </style>
+            </head>
+            <body>
+              <div class="header">
+                <div><h1>${BRAND_NAME}</h1><p>Hotline: ${BRAND_PHONE}</p></div>
+                <div style="text-align:right"><h2>${type}</h2><p>Mã: ${doc.id}<br>Ngày: ${doc.date}</p></div>
+              </div>
+              <p>Đối tác: <strong>${doc.partner?.name || 'N/A'}</strong> - ${doc.partner?.phone || ''}</p>
+              <table>
+                <thead><tr><th>SL</th><th>Đơn giá</th><th>Thành tiền</th><th>Ghi chú</th></tr></thead>
+                <tbody>
+                  ${doc.items.map(i => `<tr><td>${i.qty}</td><td>${formatCurrency(i.unitPrice, doc.currencyUsed)}</td><td>${formatCurrency(i.qty * i.unitPrice, doc.currencyUsed)}</td><td>${i.note || ''}</td></tr>`).join('')}
+                </tbody>
+              </table>
+              <div class="total">Tổng: ${doc.totalFormatted}</div>
+              <script>window.onload = () => { window.print(); }</s` + `cript>
+            </body>
+          </html>
+        `;
+        printWindow.document.write(html);
+        printWindow.document.close();
+      };
+
+      if (!currentUser) {
+        return (
+          <div className="min-h-screen flex items-center justify-center bg-slate-100 p-6">
+            <div className="bg-white p-10 rounded-[40px] shadow-xl max-w-sm w-full text-center border border-slate-200">
+              <div className="w-20 h-20 bg-blue-600 rounded-3xl mx-auto mb-6 flex items-center justify-center text-white text-4xl shadow-lg">
+                <i className="ph ph-storefront"></i>
+              </div>
+              <h1 className="text-xl font-black mb-1 tracking-tight uppercase">{BRAND_NAME}</h1>
+              <p className="text-blue-600 font-bold text-xs mb-8">HỆ THỐNG QUẢN LÝ NỘI BỘ</p>
+              <div className="space-y-3">
+                <button onClick={() => setCurrentUser({name: 'Toàn Trần', role: 'admin'})} className="w-full p-4 bg-slate-50 border border-slate-100 rounded-2xl font-bold flex items-center gap-3 hover:bg-blue-50 transition-colors">
+                  <i className="ph ph-user-circle text-2xl text-blue-500"></i> Quản trị viên
+                </button>
+                <button onClick={() => setCurrentUser({name: 'Nhân viên', role: 'staff'})} className="w-full p-4 bg-slate-50 border border-slate-100 rounded-2xl font-bold flex items-center gap-3 hover:bg-blue-50 transition-colors">
+                  <i className="ph ph-identification-card text-2xl text-slate-400"></i> Nhân viên bán hàng
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      }
+
+      return (
+        <div className="min-h-screen flex flex-col md:flex-row">
+          {/* Mobile Header */}
+          <div className="md:hidden glass fixed top-0 w-full z-50 px-6 py-4 border-b border-slate-200 flex justify-between items-center">
+            <span className="font-black text-xs uppercase">{BRAND_NAME}</span>
+            <button onClick={() => setCurrentUser(null)} className="text-red-500"><i className="ph ph-sign-out text-xl"></i></button>
+          </div>
+
+          {/* Sidebar */}
+          <nav className="hidden md:flex w-72 bg-slate-900 text-white flex-col p-6 space-y-2">
+            <div className="mb-10 p-2">
+              <h2 className="text-blue-400 font-black text-xs uppercase">{BRAND_NAME}</h2>
+              <p className="text-slate-500 text-[10px] font-bold">{BRAND_PHONE}</p>
+            </div>
+            
+            <NavBtn icon="ph-shopping-cart" label="Bán hàng" active={activeTab === 'invoice'} onClick={() => setActiveTab('invoice')} />
+            {currentUser.role === 'admin' && <NavBtn icon="ph-download-simple" label="Nhập hàng" active={activeTab === 'purchase'} onClick={() => setActiveTab('purchase')} />}
+            <NavBtn icon="ph-receipt" label="Lịch sử" active={activeTab === 'history'} onClick={() => setActiveTab('history')} />
+            <NavBtn icon="ph-chart-pie" label="Báo cáo" active={activeTab === 'reports'} onClick={() => setActiveTab('reports')} />
+            
+            <div className="mt-auto pt-6 border-t border-slate-800">
+               <div className="flex items-center gap-3 mb-4 p-2">
+                  <div className="w-10 h-10 rounded-xl bg-blue-600 flex items-center justify-center font-bold">{currentUser.name[0]}</div>
+                  <div>
+                    <p className="text-xs font-bold">{currentUser.name}</p>
+                    <p className="text-[10px] text-slate-500 uppercase">{currentUser.role}</p>
+                  </div>
+               </div>
+               <button onClick={() => setCurrentUser(null)} className="w-full p-3 text-slate-500 hover:text-red-400 font-bold flex items-center gap-2 text-sm transition-colors">
+                 <i className="ph ph-sign-out"></i> Đăng xuất
+               </button>
+            </div>
+          </nav>
+
+          {/* Mobile Nav */}
+          <div className="md:hidden fixed bottom-0 w-full glass border-t border-slate-200 flex justify-around p-4 z-50">
+            <button onClick={() => setActiveTab('invoice')} className={activeTab === 'invoice' ? 'text-blue-600' : 'text-slate-400'}><i className="ph ph-shopping-cart text-2xl"></i></button>
+            <button onClick={() => setActiveTab('history')} className={activeTab === 'history' ? 'text-blue-600' : 'text-slate-400'}><i className="ph ph-receipt text-2xl"></i></button>
+            <button onClick={() => setActiveTab('reports')} className={activeTab === 'reports' ? 'text-blue-600' : 'text-slate-400'}><i className="ph ph-chart-pie text-2xl"></i></button>
+          </div>
+
+          <main className="flex-1 bg-slate-50 p-6 pt-24 md:pt-10 overflow-y-auto h-screen pb-32 md:pb-10">
+            <div className="max-w-5xl mx-auto">
+              <div className="flex justify-between items-center mb-8">
+                <h2 className="text-2xl font-black uppercase tracking-tight">
+                  {activeTab === 'invoice' && '🛒 Bán hàng'}
+                  {activeTab === 'purchase' && '📦 Nhập hàng'}
+                  {activeTab === 'history' && '📄 Lịch sử'}
+                  {activeTab === 'reports' && '📊 Báo cáo'}
+                </h2>
+                <select value={currencyKey} onChange={(e) => setCurrencyKey(e.target.value)} className="bg-white border border-slate-200 rounded-full px-4 py-2 text-xs font-bold outline-none shadow-sm">
+                  {Object.keys(CURRENCIES).map(k => <option key={k} value={k}>{CURRENCIES[k].label}</option>)}
+                </select>
+              </div>
+
+              {activeTab === 'invoice' && <Editor type="INVOICE" onSave={(d) => { setInvoices([d, ...invoices]); handlePrint(d, 'HÓA ĐƠN BÁN'); }} formatCurrency={formatCurrency} currencyKey={currencyKey} />}
+              {activeTab === 'purchase' && <Editor type="PURCHASE" onSave={(d) => { setPurchases([d, ...purchases]); handlePrint(d, 'PHIẾU NHẬP HÀNG'); }} formatCurrency={formatCurrency} currencyKey={currencyKey} />}
+              
+              {activeTab === 'history' && (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                  <HistorySection title="Hóa đơn bán" items={invoices} onPrint={(d) => handlePrint(d, 'HÓA ĐƠN BÁN')} color="blue" />
+                  {currentUser.role === 'admin' && <HistorySection title="Phiếu nhập" items={purchases} onPrint={(d) => handlePrint(d, 'PHIẾU NHẬP HÀNG')} color="emerald" />}
+                </div>
+              )}
+
+              {activeTab === 'reports' && <Reports invoices={invoices} purchases={purchases} formatCurrency={formatCurrency} isAdmin={currentUser.role === 'admin'} />}
+            </div>
+          </main>
+        </div>
+      );
+    }
+
+    function NavBtn({ icon, label, active, onClick }) {
+      return (
+        <button onClick={onClick} className={`flex items-center gap-3 p-4 rounded-2xl font-bold transition-all ${active ? 'bg-blue-600 text-white shadow-lg shadow-blue-900/50' : 'text-slate-500 hover:text-white hover:bg-slate-800'}`}>
+          <i className={`ph ${icon} text-xl`}></i> <span>{label}</span>
+        </button>
+      );
+    }
+
+    function Editor({ type, onSave, formatCurrency, currencyKey }) {
+      const [items, setItems] = useState([]);
+      const [partner, setPartner] = useState({ name: '', phone: '' });
+      const isSale = type === 'INVOICE';
+
+      const addItem = () => setItems([...items, { id: Date.now(), qty: 1, unitPrice: 0, note: '', image: null }]);
+      const updateItem = (id, key, val) => setItems(items.map(i => i.id === id ? {...i, [key]: val} : i));
+      const total = items.reduce((s, i) => s + (i.qty * i.unitPrice), 0);
+
+      const submit = () => {
+        if (items.length === 0) return alert("Vui lòng thêm sản phẩm!");
+        onSave({
+          id: `${type[0]}-${Math.random().toString(36).substr(2, 5).toUpperCase()}`,
+          date: new Date().toLocaleString('vi-VN'),
+          partner,
+          items,
+          totalRaw: total,
+          currencyUsed: currencyKey,
+          totalFormatted: formatCurrency(total)
+        });
+        setItems([]);
+        setPartner({ name: '', phone: '' });
+      };
+
+      return (
+        <div className="space-y-6">
+          <div className="bg-white p-8 rounded-[32px] shadow-sm border border-slate-200">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-8">
+              <input type="text" placeholder={isSale ? "Tên khách hàng" : "Nhà cung cấp"} className="p-4 bg-slate-50 rounded-2xl border-none outline-none font-bold text-sm" value={partner.name} onChange={e => setPartner({...partner, name: e.target.value})} />
+              <input type="tel" placeholder="Số điện thoại" className="p-4 bg-slate-50 rounded-2xl border-none outline-none font-bold text-sm" value={partner.phone} onChange={e => setPartner({...partner, phone: e.target.value})} />
+            </div>
+
+            <div className="space-y-4">
+              {items.map(item => (
+                <div key={item.id} className="p-4 bg-slate-50 rounded-2xl border border-slate-100 flex flex-col md:flex-row gap-4 items-center">
+                  <div className="flex-1 grid grid-cols-2 md:grid-cols-4 gap-3 w-full">
+                    <div className="col-span-2 md:col-span-1">
+                       <label className="text-[10px] font-black text-slate-400 uppercase">SL</label>
+                       <input type="number" className="w-full p-2 bg-white rounded-lg border border-slate-200 font-bold" value={item.qty} onChange={e => updateItem(item.id, 'qty', Number(e.target.value))} />
+                    </div>
+                    <div className="col-span-2 md:col-span-1">
+                       <label className="text-[10px] font-black text-slate-400 uppercase">Đơn giá</label>
+                       <input type="number" className="w-full p-2 bg-white rounded-lg border border-slate-200 font-bold" value={item.unitPrice} onChange={e => updateItem(item.id, 'unitPrice', Number(e.target.value))} />
+                    </div>
+                    <div className="col-span-2">
+                       <label className="text-[10px] font-black text-slate-400 uppercase">Ghi chú</label>
+                       <input type="text" className="w-full p-2 bg-white rounded-lg border border-slate-200" value={item.note} onChange={e => updateItem(item.id, 'note', e.target.value)} />
+                    </div>
+                  </div>
+                  <button onClick={() => setItems(items.filter(i => i.id !== item.id))} className="text-red-400 p-2"><i className="ph ph-trash text-xl"></i></button>
+                </div>
+              ))}
+              <button onClick={addItem} className="w-full p-4 border-2 border-dashed border-slate-200 rounded-2xl text-slate-400 font-bold hover:bg-slate-50 transition-colors">+ Thêm sản phẩm</button>
+            </div>
+          </div>
+
+          <div className="bg-slate-900 p-8 rounded-[32px] text-white flex flex-col md:flex-row justify-between items-center gap-6 shadow-xl">
+             <div>
+               <p className="text-slate-500 text-xs font-bold uppercase mb-1">Tổng cộng thanh toán</p>
+               <h2 className="text-4xl font-black">{formatCurrency(total)}</h2>
+             </div>
+             <button onClick={submit} className="bg-blue-600 px-10 py-4 rounded-2xl font-black shadow-lg hover:scale-105 transition-transform flex items-center gap-2">
+               <i className="ph ph-printer"></i> XUẤT PHIẾU
+             </button>
+          </div>
+        </div>
+      );
+    }
+
+    function HistorySection({ title, items, onPrint, color }) {
+      return (
+        <div className="space-y-4">
+          <h3 className="text-xs font-black uppercase tracking-widest text-slate-400 px-2">{title}</h3>
+          {items.length === 0 ? <p className="text-sm italic text-slate-400 px-2">Chưa có dữ liệu...</p> : 
+            items.map(i => (
+              <div key={i.id} className="bg-white p-5 rounded-[24px] border border-slate-200 flex justify-between items-center shadow-sm">
+                <div>
+                  <span className={`text-[9px] font-black px-2 py-0.5 rounded-full bg-${color}-100 text-${color}-600 mb-2 inline-block`}>{i.id}</span>
+                  <p className="font-bold text-sm">{i.partner.name || 'Khách vãng lai'}</p>
+                  <p className={`text-lg font-black text-${color}-600`}>{i.totalFormatted}</p>
+                </div>
+                <button onClick={() => onPrint(i)} className="p-3 bg-slate-50 rounded-xl text-slate-400 hover:text-blue-600"><i className="ph ph-printer text-xl"></i></button>
+              </div>
+            ))
+          }
+        </div>
+      );
+    }
+
+    function Reports({ invoices, purchases, formatCurrency, isAdmin }) {
+      const sales = invoices.reduce((a, b) => a + b.totalRaw, 0);
+      const costs = purchases.reduce((a, b) => a + b.totalRaw, 0);
+
+      return (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <div className="bg-white p-8 rounded-[32px] border border-slate-200">
+             <p className="text-xs font-black text-slate-400 uppercase mb-2">Tổng doanh thu</p>
+             <h3 className="text-4xl font-black text-blue-600">{formatCurrency(sales)}</h3>
+          </div>
+          {isAdmin && (
+            <div className="bg-white p-8 rounded-[32px] border border-slate-200">
+               <p className="text-xs font-black text-slate-400 uppercase mb-2">Tổng tiền nhập</p>
+               <h3 className="text-4xl font-black text-emerald-600">{formatCurrency(costs)}</h3>
+            </div>
+          )}
+          {isAdmin && (
+            <div className="md:col-span-2 bg-slate-900 p-10 rounded-[40px] text-white">
+               <p className="text-xs font-black text-slate-500 uppercase mb-2">Lợi nhuận ước tính</p>
+               <h3 className="text-6xl font-black text-pink-500">{formatCurrency(sales - costs)}</h3>
+               <div className="mt-8 h-2 bg-slate-800 rounded-full overflow-hidden">
+                  <div className="h-full bg-blue-500" style={{width: `${(sales/(sales+costs||1))*100}%`}}></div>
+               </div>
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    const root = ReactDOM.createRoot(document.getElementById('root'));
+    root.render(<App />);
+  </script>
+</body>
+</html>
